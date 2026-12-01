@@ -28,10 +28,12 @@ import startup_cfg as st_c
 
 wifi_max_attempts = st_c.wifi_max_attempts
 
-def scan_ssids():
+def scan_ssids(restart = True):
     try:
         wlan = network.WLAN(network.STA_IF)
-        wlan.active(True)
+        # this is called when already active - 
+        if restart:
+            wlan.active(True)
     except OSError:
         aps = None
 
@@ -42,7 +44,7 @@ def scan_ssids():
     for i in range(repeats):
         try:
             aps = wlan.scan()
-        except OSError:
+        except OSError as exc:
             aps = None
 
         for ap in aps:
@@ -63,7 +65,8 @@ def scan_ssids():
 
         if i < repeats-1:
             time.sleep(10)
-    wlan.active(False)
+    if restart:
+        wlan.active(False)
 
     wifi_json = {"access_points": []}
     wifi_json["warn"] = []
@@ -140,7 +143,10 @@ def access_point(ssid, password = None):
 
     return wlan
 
-def connect_to_wifi(credentials, timeout_seconds=30):
+def connect_to_wifi(credentials, *, timeout_seconds=30, reset_wifi=False):
+    '''
+    the "*" means that the following args require keywords... so reset_wifi=True
+    '''
     password = credentials["wifi_pass"]
     ssid = credentials["ssid"]
     preferred_ip = credentials["preferred_ip"]  # This is the short ip because this is the initial startup
@@ -156,6 +162,11 @@ def connect_to_wifi(credentials, timeout_seconds=30):
     }
 
     wlan = network.WLAN(network.STA_IF)
+    if reset_wifi:
+        # we are connected to a station, bounce the wifi 
+        wlan.active(False)
+        time.sleep(1)
+
     wlan.active(True)
     wlan.connect(ssid, password)
     start = time.ticks_ms()
@@ -209,7 +220,7 @@ def connect_to_wifi(credentials, timeout_seconds=30):
 
 def setup_wifi():
     ap_cfg = Microdot()
-    wifi_json = scan_ssids()
+    wifi_json = scan_ssids(restart=True)
     wifi_json['access_points'].append(st_c.hotspot_name)
     wifi_json['preferred_ip'] = ''
     wifi_json['wifi_pass'] = ''
@@ -249,7 +260,7 @@ def setup_wifi():
             # because it's a list box, ssid must be in creds
             if wifi_json["ssid"] == st_c.hotspot_name:
                 if len(wifi_json["wifi_pass"]) < 8:
-                    errors.append('password must be > 8 characters')
+                    errors.append('Hotspot must have password > 8 characters')
                     wifi_json["wifi_pass"] = ''
                 if wifi_json["preferred_ip"]:
                     errors.append("Hotspot can't have preferred ip")
@@ -325,6 +336,7 @@ def setup_wifi():
         render_configure_wifi(wifi_json, errors)
         return send_file(f"{st_c.configure_wifi_html_file}")
 
+    ap = access_point(st_c.hotspot_name)
     ap_cfg.run(port=80)
 
 def my_mac():
@@ -383,6 +395,7 @@ def display_configured_wifi():
         render_configured_wifi(ssid, ip, mac, errors)
         return send_file(f"{st_c.configured_wifi_html_file}")
 
+    ap = access_point(st_c.hotspot_name)
     ap_cfg.run(port=80)
 
 def change_hotspot(wifi_json, ssid):

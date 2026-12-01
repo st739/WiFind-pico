@@ -4,7 +4,7 @@ initialisation
 wifi setup
 '''
 
-config_dirs = ('w_templates', '.secrets', 'data')
+config_dirs = ('w_templates', 'templates', '.secrets', 'data')
 
 w_template_path = "/w_templates"
 configure_wifi_html_file = f"{w_template_path}/configure.html"

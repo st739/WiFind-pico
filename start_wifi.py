@@ -26,7 +26,7 @@ def connect_to_home(credentials):
     wifi_current_attempt = 0
     while wifi_current_attempt < wifi_max_attempts:
         wifi_current_attempt += 1
-        ip_address, state = connect_to_wifi(credentials, 10)
+        ip_address, state = connect_to_wifi(credentials, timeout_seconds=10)
         if is_connected_to_wifi():
             return ip_address, state
     return None, None
@@ -49,7 +49,7 @@ def killswitch():
                 v = f.read()
             val = int(v)
             val += 1
-            if val > st_c.kill_count:
+            if val >= st_c.kill_count:
                 f.close()
                 os.remove(st_c.ap_kill_file)
                 try:
@@ -69,17 +69,15 @@ def killswitch():
         except OSError:
             with open(st_c.ap_kill_file, "w") as f:
                 f.write('1')
-            pass
-        # time.sleep(30)
 
 def start_wifi():
     try:
         os.stat(st_c.ap_status_file)
         with open(st_c.ap_status_file) as sf:
-            my_status = sf.readline()
+            wifi_type = sf.readline().strip()   # lose any spaces/newlines
             sf.close()
 
-        if my_status == 'STATION':
+        if wifi_type == 'STATION':
             with open(st_c.wifi_json_file) as f:
                 wifi_credentials = json.load(f)
                 if "save" in wifi_credentials:
@@ -90,7 +88,7 @@ def start_wifi():
                     return None
             return 'STATION'
 
-        elif my_status == 'ACCESS_POINT':
+        elif wifi_type == 'ACCESS_POINT':
             killswitch()
             try:
                 with open(st_c.wifi_json_file) as f:
@@ -118,18 +116,26 @@ def start_wifi():
                 pass
             return 'ACCESS_POINT'
 
-        elif my_status == 'INTERIM_AP':
+        elif wifi_type == 'INTERIM_AP':
             try:
                 with open(st_c.wifi_json_file) as f:
                     wifi_credentials = json.load(f)
                     if "ssid" in wifi_credentials:
                         ssid = wifi_credentials["ssid"]
+                    if "wifi_pass" in wifi_credentials:
+                        password = wifi_credentials["wifi_pass"]
             except OSError as e:
+                # this shouldn't happen
+                # maybe if it does, clean .secrets and reboot?
                 if e.errno == errno.ENOENT:
                     ssid = st_c.hotspot_name
+                    password = None
+            ap = access_point(ssid, password)
+            # error handling for access point?
+            home_ip = ap.ifconfig()[0]
             change_hotspot(wifi_credentials, ssid)    # reboots...
 
-        elif my_status == 'CONFIGURED':
+        elif wifi_type == 'CONFIGURED':
             display_configured_wifi()   # reboots...
 
     except OSError as exc:
